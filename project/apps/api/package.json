@@ -1,0 +1,50 @@
+{
+  "name": "@daa/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript Express API for the Decentralised Academic Assistant.",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "NODE_ENV=test DATA_STORE=memory QUEUE_DRIVER=inline LLM_PROVIDER=mock INDEXER_ENABLED=false vitest run",
+    "worker:indexer": "tsx src/workers/blockchain-indexer.worker.ts",
+    "worker:ingestion": "tsx src/workers/rag-ingestion.worker.ts",
+    "worker:indexer:start": "node dist/workers/blockchain-indexer.worker.js",
+    "worker:ingestion:start": "node dist/workers/rag-ingestion.worker.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bullmq": "^5.76.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "ioredis": "^5.10.1",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.1.1",
+    "openai": "^6.34.0",
+    "pg": "^8.20.0",
+    "pino": "^9.6.0",
+    "pino-http": "^10.4.0",
+    "viem": "^2.23.7",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/multer": "^2.1.0",
+    "@types/node": "^22.10.7",
+    "@types/pg": "^8.20.0",
+    "@types/supertest": "^6.0.2",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
+  }
+}

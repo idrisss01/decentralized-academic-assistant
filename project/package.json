@@ -1,0 +1,39 @@
+{
+  "name": "decentralised-academic-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deployable-grade blockchain, AI, and Node.js academic communication platform.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "dev:api": "npm --workspace apps/api run dev",
+    "dev:web": "npm --workspace apps/web run dev",
+    "compile": "hardhat compile",
+    "deploy:local": "hardhat run scripts/deploy.ts --network localhost",
+    "test": "npm run test:contracts && npm run test:api && npm run test:web",
+    "test:contracts": "XDG_CACHE_HOME=/tmp/hardhat-cache hardhat test && XDG_CACHE_HOME=/tmp/hardhat-cache node --import tsx/esm --test --test-reporter=spec \"test/contracts/**/*.test.ts\"",
+    "test:api": "npm --workspace apps/api run test --if-present",
+    "test:web": "npm --workspace apps/web run test --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "format": "prettier --check .",
+    "format:write": "prettier --write ."
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-viem": "^3.0.0",
+    "@types/node": "^22.10.2",
+    "hardhat": "^3.0.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.1.0",
+    "viem": "^2.21.55"
+  },
+  "engines": {
+    "node": ">=22.10"
+  }
+}

@@ -1,0 +1,417 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+
+\geometry{margin=2.5cm}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  citecolor=blue
+}
+
+\lstdefinestyle{code}{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  backgroundcolor=\color{gray!6}
+}
+
+\title{\textbf{Decentralised Academic Assistant}\\
+\large Blockchain-backed Course Communication with Permission-aware RAG}
+\author{Student Project}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This report presents the design and implementation of the Decentralised
+Academic Assistant, a course communication web application that combines
+Solidity smart contracts, wallet-based authentication, an Express API,
+permission-aware retrieval augmented generation, and a browser DApp. The
+system is designed around one central principle: authoritative academic state
+must be auditable and anchored on-chain, while off-chain services provide
+search, indexing, storage, and a usable interface. The project supports a
+credential-free demo mode for grading and a production-shaped contract mode
+where browser wallet transactions are verified by the API before metadata is
+accepted into the searchable index.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+
+Academic communication platforms usually store announcements, documents, and
+student confirmations in central databases. This model is convenient, but it
+has weak auditability: a record can be modified, deleted, or disputed unless
+there is a trusted log of what happened and when. The Decentralised Academic
+Assistant addresses this problem by using smart contracts as a compact source
+of truth for academic proofs while keeping the user experience close to a
+normal course dashboard.
+
+The project is also motivated by the rise of AI assistants in education. A
+course assistant can help students find deadlines, exam information, and
+document context, but it must not leak material across groups or allow the
+language model to become the authority for permissions. For this reason, the
+RAG pipeline filters context by the authenticated wallet's roles and groups
+before the model receives any text.
+
+\subsection{Objectives}
+
+The main objectives are:
+
+\begin{itemize}
+  \item anchor roles, groups, announcements, document hashes, and
+  acknowledgments in Solidity contracts;
+  \item authenticate users through wallet signatures and issue short-lived API
+  sessions;
+  \item provide student, professor, and admin workflows in a browser DApp;
+  \item index permitted announcements and documents for RAG-based answers;
+  \item keep demo mode easy to run without deployed contracts, OpenAI keys,
+  Postgres, or Redis;
+  \item provide a realistic contract mode where browser-submitted transactions
+  are verified by the backend.
+\end{itemize}
+
+\section{System Overview}
+
+The application is organized into four main layers: contracts, API, web UI,
+and supporting infrastructure. The contracts hold the academic proofs. The API
+validates sessions, verifies contract evidence, manages derived metadata, and
+orchestrates RAG. The web application provides the student, professor, admin,
+and verification screens. PostgreSQL, pgvector, Redis, local object storage,
+and optional OpenAI clients provide a production-shaped deployment model.
+
+\begin{figure}[h]
+  \centering
+  \begin{tikzpicture}[
+    node distance=1.6cm,
+    box/.style={draw, rounded corners, minimum width=3.2cm, minimum height=.9cm, align=center},
+    arrow/.style={-Latex, thick}
+  ]
+    \node[box, fill=blue!10] (web) {Browser DApp\\Student / Professor / Admin};
+    \node[box, fill=green!10, right=of web] (api) {Express API\\Auth, RAG, Verification};
+    \node[box, fill=orange!15, right=of api] (contracts) {Solidity Contracts\\Canonical Proofs};
+    \node[box, fill=gray!15, below=of api] (db) {Postgres + pgvector\\Derived Indexes};
+    \node[box, fill=purple!10, below=of contracts] (llm) {Embeddings + LLM\\Advisory Answers};
+
+    \draw[arrow] (web) -- node[above]{REST + JWT} (api);
+    \draw[arrow] (web) to[bend left=18] node[above]{wallet tx} (contracts);
+    \draw[arrow] (api) -- node[above]{reads + receipt checks} (contracts);
+    \draw[arrow] (api) -- (db);
+    \draw[arrow] (api) -- (llm);
+    \draw[arrow] (llm) -- (db);
+  \end{tikzpicture}
+  \caption{High-level architecture of the Decentralised Academic Assistant.}
+\end{figure}
+
+\section{Smart Contract Layer}
+
+The smart contract layer is intentionally compact. It does not store large
+documents or long announcement text. Instead, it records hashes, group targets,
+publisher addresses, timestamps, and acknowledgment proofs.
+
+\subsection{RoleManager}
+
+\texttt{RoleManager.sol} controls academic roles and group membership. It uses
+OpenZeppelin \texttt{AccessControl} and defines professor, student, auditor,
+and admin-style permissions. Students are assigned to academic groups such as
+\texttt{MF1}. A global group is represented by the zero \texttt{bytes32} value.
+
+\subsection{AnnouncementLog}
+
+\texttt{AnnouncementLog.sol} lets professors publish immutable announcement
+proofs. The full announcement body stays off-chain, but the contract stores a
+SHA-256-derived \texttt{bytes32} hash, category, target group, publisher,
+timestamp, and metadata URI. This makes later verification possible without
+placing large text directly on-chain.
+
+\subsection{DocumentRegistry}
+
+\texttt{DocumentRegistry.sol} registers document hashes. A professor submits a
+file hash, filename, target group, and metadata URI. Anyone can later verify
+whether a provided hash matches the registered document ID.
+
+\subsection{AcknowledgmentLog}
+
+\texttt{AcknowledgmentLog.sol} records that a student acknowledged an
+announcement. It checks that the announcement exists, the caller is a student,
+the caller belongs to the required group, and the acknowledgment has not
+already been recorded.
+
+\section{Backend API}
+
+The backend is an Express application written in TypeScript. It exposes REST
+routes under \texttt{/api}. The API is responsible for authentication,
+authorization, data validation, transaction proof verification, RAG indexing,
+and derived metadata storage.
+
+\subsection{Authentication}
+
+The authentication flow is wallet based:
+
+\begin{enumerate}
+  \item the browser requests a nonce for a wallet address;
+  \item the wallet signs the challenge message;
+  \item the API verifies the signature using \texttt{viem};
+  \item the API resolves roles and groups through the blockchain gateway;
+  \item the API returns a JWT session token.
+\end{enumerate}
+
+Developer sessions are available outside production so the project can be
+demonstrated without MetaMask or a deployed chain.
+
+\subsection{Blockchain Gateway}
+
+The API supports two gateway modes:
+
+\begin{itemize}
+  \item \textbf{Demo gateway}: provides fixed groups, broad roles, and
+  in-memory acknowledgments for fast local demonstration.
+  \item \textbf{Viem gateway}: reads configured contracts, resolves roles and
+  groups, reads events, verifies document hashes, and validates transaction
+  receipts.
+\end{itemize}
+
+The contract mode is the more realistic path. When the browser submits a
+transaction, the API does not blindly trust the client. It reads the
+transaction receipt and verifies that the expected contract event was emitted
+with fields matching the submitted metadata.
+
+\subsection{Transaction Proof Workflow}
+
+For example, when a professor publishes an announcement in contract mode:
+
+\begin{enumerate}
+  \item the browser computes the announcement hash;
+  \item the professor's wallet submits \texttt{AnnouncementLog.publish};
+  \item the browser sends the resulting transaction hash to the API;
+  \item the API recomputes the hash from the submitted title and body;
+  \item the API verifies the \texttt{AnnouncementPublished} event;
+  \item only then does the API store searchable off-chain metadata.
+\end{enumerate}
+
+\begin{lstlisting}[style=code]
+POST /api/announcements
+{
+  "title": "Midterm schedule",
+  "body": "Friday at 10:00 in B204.",
+  "groupIds": ["MF1"],
+  "category": "exam",
+  "chainTxHash": "0x..."
+}
+\end{lstlisting}
+
+The same pattern is used for document registration, acknowledgment recording,
+and group assignment.
+
+\section{Data and RAG Layer}
+
+The database and vector index are derived from contract-backed records and
+off-chain metadata. They improve performance and search quality, but they are
+not treated as the canonical source of truth.
+
+\subsection{Storage}
+
+The project supports local content-addressed storage for uploaded document
+bytes. The file checksum is used as the integrity proof. In a production
+deployment this storage could be replaced or complemented by IPFS or an object
+storage service.
+
+\subsection{Embedding and Retrieval}
+
+The RAG subsystem chunks announcement and document text, embeds the chunks, and
+stores them in an in-memory or pgvector index depending on configuration. In
+mock mode, deterministic hash embeddings and extractive answers are used so
+the project can be graded without paid model credentials.
+
+\subsection{Permission Filtering}
+
+Permission filtering happens before generation. The API builds a group filter
+from the authenticated wallet's resolved group membership. Vector search only
+returns chunks with no target group or with a group matching the wallet. The
+LLM therefore receives only permitted context.
+
+\section{Browser DApp}
+
+The frontend is a Vite-powered vanilla JavaScript application. It provides four
+main views:
+
+\begin{longtable}{p{0.22\linewidth} p{0.68\linewidth}}
+\toprule
+\textbf{View} & \textbf{Purpose} \\
+\midrule
+Student & Read announcements, acknowledge them, and ask RAG questions. \\
+Professor & Publish announcements and register document hashes. \\
+Admin & Inspect roles/groups and submit group assignment transactions. \\
+Verify & Compare a selected file hash against a registered document proof. \\
+\bottomrule
+\end{longtable}
+
+The frontend supports both demo and contract modes. If contract addresses are
+provided through \texttt{VITE\_\*} variables and \texttt{window.ethereum} is
+available, the DApp submits contract transactions from the user's wallet. If
+not, it falls back to the demo API flow.
+
+\section{Configuration}
+
+The recommended demo configuration is:
+
+\begin{lstlisting}[style=code]
+NODE_ENV=development
+DATA_STORE=memory
+QUEUE_DRIVER=inline
+LLM_PROVIDER=mock
+INDEXER_ENABLED=false
+BLOCKCHAIN_MODE=demo
+\end{lstlisting}
+
+For contract-backed mode, deployed contract addresses are provided to both the
+API and web app:
+
+\begin{lstlisting}[style=code]
+BLOCKCHAIN_MODE=viem
+RPC_URL=http://127.0.0.1:8545
+CHAIN_ID=31337
+ROLE_MANAGER_ADDRESS=0x...
+ANNOUNCEMENT_LOG_ADDRESS=0x...
+DOCUMENT_REGISTRY_ADDRESS=0x...
+ACKNOWLEDGMENT_LOG_ADDRESS=0x...
+
+VITE_CHAIN_ID=31337
+VITE_ROLE_MANAGER_ADDRESS=0x...
+VITE_ANNOUNCEMENT_LOG_ADDRESS=0x...
+VITE_DOCUMENT_REGISTRY_ADDRESS=0x...
+VITE_ACKNOWLEDGMENT_LOG_ADDRESS=0x...
+\end{lstlisting}
+
+\section{Security and Trust Model}
+
+The project separates trusted and derived state:
+
+\begin{itemize}
+  \item wallet signatures prove session identity;
+  \item contracts are authoritative for roles, groups, hashes, and
+  acknowledgments;
+  \item database rows and vector chunks are derived indexes;
+  \item browser route guards are usability features, not security controls;
+  \item model output is advisory and cannot update canonical state.
+\end{itemize}
+
+The API validates payloads with schemas, applies role guards server-side, and
+verifies transaction receipts in contract mode. This prevents a client from
+claiming that an announcement or document was registered on-chain unless the
+corresponding contract event exists and matches the submitted metadata.
+
+\section{Testing and Validation}
+
+The project includes tests across contracts, API behavior, transaction proof
+logic, and web smoke flows.
+
+\begin{longtable}{p{0.28\linewidth} p{0.46\linewidth} p{0.16\linewidth}}
+\toprule
+\textbf{Check} & \textbf{Coverage} & \textbf{Result} \\
+\midrule
+Contract tests & Roles, groups, announcement publish, document register,
+acknowledgment, duplicate and wrong-group rejection & Passed \\
+API integration tests & Health, auth rejection, dev session, feed, chat,
+publish, acknowledge, document verify, validation errors & Passed \\
+Contract proof service tests & Contract-mode requirement for transaction hashes
+and verified metadata storage & Passed \\
+Viem gateway tests & Role/group reads, receipt parsing, mismatched metadata
+rejection, document verification & Passed \\
+Build & API, web, and shared package compilation & Passed \\
+Web smoke tests & Browser demo path when a web URL is configured & Skipped unless
+\texttt{WEB\_BASE\_URL} is set \\
+\bottomrule
+\end{longtable}
+
+The latest validation commands run successfully:
+
+\begin{lstlisting}[style=code]
+npm test
+npm run build
+npm run lint
+\end{lstlisting}
+
+The current machine reports Node.js 25.8.0, which causes a Hardhat warning.
+For cleaner grading, the documented recommendation is Node 22.x LTS.
+
+\section{Project Improvements}
+
+The project was improved from a strong demo toward a more realistic
+decentralised application through the following changes:
+
+\begin{itemize}
+  \item the \texttt{viem} gateway now performs real contract-backed reads and
+  transaction receipt verification;
+  \item the browser can submit wallet transactions for announcements,
+  documents, acknowledgments, and group assignment;
+  \item API routes accept optional \texttt{chainTxHash} values and require them
+  in contract mode;
+  \item group IDs such as \texttt{MF1} use a consistent padded
+  \texttt{bytes32} encoding;
+  \item duplicated Postgres repository implementations were removed;
+  \item a professor-ready Beamer presentation and this written report were
+  added.
+\end{itemize}
+
+\section{Limitations}
+
+Although the project is production-shaped, it is still a course project. The
+main limitations are:
+
+\begin{itemize}
+  \item production deployments still need stricter CORS, rate limiting, secret
+  management, and observability;
+  \item contracts are intentionally simple and do not include upgrade
+  governance;
+  \item the browser-wallet flow assumes the wallet is already connected to the
+  configured chain;
+  \item rich PDF extraction and OCR are not fully implemented;
+  \item web smoke tests require a running web/API stack and installed
+  Playwright browsers.
+\end{itemize}
+
+\section{Future Work}
+
+Future improvements could include:
+
+\begin{itemize}
+  \item automatic wallet network switching and clearer transaction status UI;
+  \item persistent indexer checkpoints for scalable event replay;
+  \item IPFS pinning or cloud object storage for document bytes;
+  \item richer PDF parsing and OCR for uploaded documents;
+  \item audit logs for administrator actions;
+  \item rate limiting and production-grade monitoring.
+\end{itemize}
+
+\section{Conclusion}
+
+The Decentralised Academic Assistant demonstrates how blockchain, traditional
+web infrastructure, and AI retrieval can be combined in an academic setting.
+The contracts provide auditable academic proofs, the API verifies chain
+evidence and enforces permissions, and the browser DApp offers practical
+student, professor, and admin workflows. The RAG assistant improves usability
+without becoming the authority: it answers only from permitted context and
+preserves citations to source material.
+
+The final result is a realistic, demonstrable course communication system that
+balances decentralised trust with practical web application design.
+
+\end{document}

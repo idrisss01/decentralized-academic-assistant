@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Academic Assistant Console</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+   <!doctype html>
+
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SmartEduChain Student</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Primary navigation">
+        <div class="brand-block">
+          <span class="brand-mark" aria-hidden="true">SE</span>
+          <div>
+            <strong>SmartEduChain</strong>
+            <span>AI-Powered Academic Platform</span>
+          </div>
+        </div>
+
+```
+    <nav class="nav-stack">
+      <button class="nav-item active" data-view="student" type="button">
+        Student
+      </button>
+      <button class="nav-item" data-view="professor" type="button">
+        Professor
+      </button>
+      <button class="nav-item" data-view="admin" type="button">
+        Admin
+      </button>
+      <button class="nav-item" data-view="verify" type="button">
+        Verify
+      </button>
+    </nav>
+
+    <div class="chain-panel">
+      <span class="eyebrow">System Status</span>
+      <strong id="chainStatus">Checking Services...</strong>
+      <span id="chainDetail">Waiting for connection</span>
+    </div>
+  </aside>
+
+  <main class="workspace">
+    <header class="topbar">
+      <div>
+        <span class="eyebrow">AI + Blockchain Learning Platform</span>
+        <h1 id="viewTitle">Learning Student</h1>
+      </div>
+      <div class="session-actions">
+        <span class="wallet-pill" id="walletPill">Disconnected</span>
+
+        <button class="secondary" id="demoButton" type="button">
+          Quick Access
+        </button>
+
+        <button class="primary" id="connectButton" type="button">
+          Connect Account
+        </button>
+      </div>
+    </header>
+
+    <!-- STUDENT -->
+    <section
+      class="view active"
+      id="studentView"
+      aria-labelledby="studentTitle"
+    >
+      <div class="split-layout">
+        <section class="panel chat-panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">AI Assistant</span>
+              <h2 id="studentTitle">Academic Chat Assistant</h2>
+            </div>
+          </div>
+
+          <div class="chat-log" id="chatLog" aria-live="polite"></div>
+
+          <form class="composer" id="chatForm">
+            <input
+              id="chatInput"
+              name="message"
+              autocomplete="off"
+              placeholder="Ask anything about courses, exams or documents..."
+            />
+            <button class="primary" type="submit">Send</button>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">Latest Updates</span>
+              <h2>Course Notices</h2>
+            </div>
+
+            <button
+              class="secondary"
+              id="refreshAnnouncements"
+              type="button"
+            >
+              Refresh
+            </button>
+          </div>
+
+          <div class="record-list" id="announcementList"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- PROFESSOR -->
+    <section
+      class="view"
+      id="professorView"
+      aria-labelledby="professorTitle"
+    >
+      <div class="grid-two">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">Management</span>
+              <h2 id="professorTitle">Create Announcement</h2>
+            </div>
+          </div>
+
+          <form class="stack-form" id="announcementForm">
+            <label>
+              Title
+              <input name="title" required maxlength="180" />
+            </label>
+
+            <label>
+              Category
+              <input name="category" value="general" />
+            </label>
+
+            <label>
+              Target Group
+              <input
+                name="groupIds"
+                placeholder="MF1 or leave empty for everyone"
+              />
+            </label>
+
+            <label>
+              Content
+              <textarea name="body" rows="8" required></textarea>
+            </label>
+
+            <button class="primary" type="submit">
+              Publish Notice
+            </button>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">Document Center</span>
+              <h2>Upload Document</h2>
+            </div>
+          </div>
+
+          <form class="stack-form" id="documentForm">
+            <label>
+              Title
+              <input name="title" required maxlength="180" />
+            </label>
+
+            <label>
+              Description
+              <textarea name="description" rows="5"></textarea>
+            </label>
+
+            <label>
+              Target Group
+              <input
+                name="groupIds"
+                placeholder="MF1 or leave empty for everyone"
+              />
+            </label>
+
+            <label>
+              File
+              <input name="file" type="file" />
+            </label>
+
+            <button class="primary" type="submit">
+              Save Document
+            </button>
+          </form>
+        </section>
+      </div>
+    </section>
+
+    <!-- ADMIN -->
+    <section class="view" id="adminView" aria-labelledby="adminTitle">
+      <div class="split-layout narrow">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">Statistics</span>
+              <h2 id="adminTitle">Admin Dashboard</h2>
+            </div>
+
+            <button class="secondary" id="refreshAdmin" type="button">
+              Refresh
+            </button>
+          </div>
+
+          <div class="metric-grid" id="adminSummary"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">Group Management</span>
+              <h2>Assign Group</h2>
+            </div>
+          </div>
+
+          <form class="stack-form" id="groupForm">
+            <label>
+              Wallet Address
+              <input
+                name="walletAddress"
+                placeholder="0x..."
+                required
+              />
+            </label>
+
+            <label>
+              Group
+              <input name="groupId" value="MF1" required />
+            </label>
+
+            <button class="primary" type="submit">
+              Submit Transaction
+            </button>
+          </form>
+        </section>
+      </div>
+    </section>
+
+    <!-- VERIFY -->
+    <section class="view" id="verifyView" aria-labelledby="verifyTitle">
+      <section class="panel verifier">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Document Validation</span>
+            <h2 id="verifyTitle">Verify Documents</h2>
+          </div>
+        </div>
+
+        <form class="verify-drop" id="verifyForm">
+          <input id="verifyFile" name="file" type="file" />
+          <input name="documentId" placeholder="Optional document ID" />
+          <button class="primary" type="submit">Verify</button>
+        </form>
+
+        <pre class="result-box" id="verifyResult">
+```
+
+Waiting for document verification... </pre> </section> </section> </main> </div>
+
+```
+<div class="toast-region" id="toastRegion" aria-live="polite"></div>
+
+<script type="module" src="/src/app.js"></script>
+```
+
+  </body>
+</html>
+
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
